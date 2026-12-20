@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Komiks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .head-row{justify-content:space-between}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);border:2px solid var(--ink)}
+  .comic{margin:22px 0 34px}
+  .comic-head{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+  .comic-head img{width:84px;height:84px;object-fit:cover;border:3px solid var(--ink);border-radius:12px}
+  .comic-head p{margin:0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px}
+  .card{display:block;text-decoration:none;background:#fff;border:3px solid var(--ink);border-radius:14px;overflow:hidden;box-shadow:4px 4px 0 var(--ink);transition:transform .12s}
+  .card:hover{transform:translate(-2px,-2px) rotate(-.6deg)}
+  .cov{aspect-ratio:3/4;background:#eee;border-bottom:3px solid var(--ink);overflow:hidden}
+  .cov img{width:100%;height:100%;object-fit:cover;display:block}
+  .nocov{height:100%;display:flex;align-items:center;justify-content:center;font-size:40px;background:var(--purple);color:var(--yellow)}
+  .cbody{padding:10px}
+  .ct{font-size:14px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .back{display:inline-block;margin:6px 0 12px;font-weight:800;text-decoration:none}
+  .ep{display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start}
+  .ep-cov img{width:100%;border:3px solid var(--ink);border-radius:12px;display:block}
+  .ep-info p{line-height:1.5}
+  .previews{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:8px}
+  .previews img{width:100%;max-width:720px;border:3px solid var(--ink);border-radius:8px;-webkit-user-drag:none;user-select:none}
+  .lockbox{text-align:center;max-width:720px;margin:0 auto 20px;background:var(--yellow)}
+  .epnav{margin:24px 0}
+  .qr{display:block;width:100%;max-width:260px;margin:8px auto;border:3px solid var(--ink);border-radius:12px}
+  .paybox{background:#f4f0ff;border:2px solid var(--ink);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .paybox small{display:block;color:var(--muted);font-weight:800}
+  .paybox b{font-size:18px}
+  .amt{background:var(--yellow);padding:0 6px;border-radius:6px}
+  .big-ok{font-size:54px;text-align:center}
+  .pitem{display:flex;justify-content:space-between;gap:10px;border-bottom:2px dashed #ddd;padding:10px 0}
+  .empty{text-align:center;margin:60px auto;max-width:420px}
+  footer{text-align:center;font-size:12px;color:var(--muted);padding:30px 0}
+  /* reader */
+  .reader{position:fixed;inset:0;background:#0f0d14;z-index:40;display:flex;flex-direction:column;color:#fff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .rbar,.rfoot{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#1c1925}
+  .rtitle{flex:1;font-weight:800;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .rb{background:#2c2838;color:#fff;border:none;border-radius:10px;padding:8px 12px;font:800 15px 'Nunito',sans-serif;cursor:pointer}
+  .rfoot input[type=range]{flex:1;padding:0;border:none;background:none}
+  .rload{height:4px;background:var(--red);width:0;transition:width .2s}
+  .rstage{flex:1;position:relative;overflow:hidden}
+  .rstage.page .pg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px}
+  .rstage.page .pg img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none;pointer-events:none}
+  .tapL,.tapR{position:absolute;top:0;bottom:0;width:35%;z-index:2;cursor:pointer}
+  .tapL{left:0} .tapR{right:0}
+  .rstage.scroll{overflow-y:auto}
+  .spg{max-width:800px;margin:0 auto;min-height:40vh;display:flex;align-items:center;justify-content:center}
+  .spg img{width:100%;display:block;-webkit-user-drag:none;pointer-events:none}
+  .endcard{max-width:420px;margin:30px auto;text-align:center;background:#fff;color:var(--ink)}
+  .rstage.page .endcard{position:relative;z-index:3}
+  @media (max-width:640px){
+    .ep{grid-template-columns:1fr}
+    .ep-cov{max-width:240px}
+    .grid{grid-template-columns:repeat(2,1fr);gap:12px}
+    h1{font-size:28px}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap row head-row">
+    <a href="#/" class="brand"><span id="siteTitle" class="bang">Komiks</span><small id="tagline"></small></a>
+    <div class="row">
+      <button class="btn sm" onclick="openCodeModal()">🔑 Enter Code</button>
+      <button class="btn sm" onclick="openPurchases()">🧾 My Purchases <span id="pendDot" class="dot hidden"></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="app" class="wrap"><div class="spinner" style="margin-top:80px"></div></main>
+<footer>Pay via GCash · Episodes unlock after approval</footer>
+
+<div id="reader" class="reader hidden" oncontextmenu="return false">
+  <div class="rbar">
+    <button class="rb" onclick="closeReader()" aria-label="Close">✕</button>
+    <div class="rtitle" id="rTitle"></div>
+    <button class="rb" id="modeBtn" onclick="toggleMode()">⇅ Scroll</button>
+    <button class="rb" onclick="toggleFull()" aria-label="Fullscreen">⛶</button>
+  </div>
+  <div id="rLoad" class="rload"></div>
+  <div id="rStage" class="rstage page"></div>
+  <div class="rfoot">
+    <button class="rb" onclick="go(-1)" aria-label="Previous page">‹</button>
+    <input type="range" id="rRange" min="1" max="1" value="1" oninput="jump(this.value-1)">
+    <span id="rCount" style="font-weight:800;min-width:60px;text-align:center">1 / 1</span>
+    <button class="rb" onclick="go(1)" aria-label="Next page">›</button>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+// =====================================================================
+//  KOMIKS SHOP - reader site
+// =====================================================================
+const LS = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+function deviceId() {
+  let d = LS.get('kmx_device', null);
+  if (!d) {
+    d = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+    LS.set('kmx_device', d);
+  }
+  return d;
+}
+const unlocked = () => LS.get('kmx_unlocked', {});   // { episodeId: {code, key} }
+const tickets  = () => LS.get('kmx_tickets', []);    // [ {ticket, episodeId, at, status, code, note} ]
+const S = { settings: {}, comics: [], episodes: [] };
+const app = $('app');
+const isFree = e => Number(e.price) <= 0;
+
+function epCover(e) {
+  if (e.cover_path) return pubUrl(e.cover_path);
+  if (e.preview_uploaded > 0) return pubUrl(`ep/${e.id}/v${e.version}/preview/1.jpg`);
+  return '';
+}
+function epName(e) { return e ? `Episode ${e.number}${e.title ? ': ' + e.title : ''}` : 'Episode'; }
+
+// ---------- load ----------
+async function load() {
+  const [st, cm, ep] = await Promise.all([
+    sb.from('settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('comics').select('*').order('sort').order('created_at'),
+    sb.from('episodes').select('*').eq('published', true).order('number')
+  ]);
+  const err = st.error || cm.error || ep.error;
+  if (err) throw err;
+  S.settings = st.data || {}; S.comics = cm.data || []; S.episodes = ep.data || [];
+  document.title = S.settings.site_title || 'Komiks';
+  $('siteTitle').textContent = S.settings.site_title || 'Komiks';
+  $('tagline').textContent = S.settings.tagline || '';
+}
+
+// ---------- routing ----------
+function route(keepScroll) {
+  const h = location.hash.replace(/^#\/?/, '');
+  const [a, b] = h.split('/');
+  if (a === 'ep' && b) renderEpisode(b); else renderHome();
+  if (!keepScroll) window.scrollTo(0, 0);
+  updateDot();
+}
+window.addEventListener('hashchange', () => route());
+
+function renderHome() {
+  const u = unlocked();
+  const groups = S.comics.map(c => ({ c, eps: S.episodes.filter(e => e.comic_id === c.id) })).filter(g => g.eps.length);
+  const orphan = S.episodes.filter(e => !S.comics.some(c => c.id === e.comic_id));
+  if (orphan.length) groups.push({ c: { title: 'More Episodes', description: '' }, eps: orphan });
+  if (!groups.length) {
+    app.innerHTML = `<div class="panel empty"><h2>Coming soon!</h2><p class="muted">No episodes yet. Please check back later.</p></div>`;
+    return;
+  }
+  app.innerHTML = groups.map(g => `
+    <section class="comic">
+      <div class="comic-head">${g.c.cover_path ? `<img src="${pubUrl(g.c.cover_path)}" alt="">` : ''}
+        <div><h2>${esc(g.c.title)}</h2><p class="muted">${esc(g.c.description)}</p></div></div>
+      <div class="grid">${g.eps.map(e => epCard(e, u)).join('')}</div>
+    </section>`).join('');
+}
+function epCard(e, u) {
+  const cov = epCover(e);
+  const tag = isFree(e) ? '<span class="badge g">FREE</span>'
+    : u[e.id] ? '<span class="badge g">✔ Owned</span>'
+    : `<span class="badge y">${peso(e.price)}</span>`;
+  return `<a class="card" href="#/ep/${e.id}">
+    <div class="cov">${cov ? `<img loading="lazy" src="${cov}" alt="">` : `<div class="nocov bang">EP ${e.number}</div>`}</div>
+    <div class="cbody"><div class="row" style="justify-content:space-between"><b>Episode ${e.number}</b>${tag}</div>
+    <div class="ct">${esc(e.title)}</div></div></a>`;
+}
+
+function renderEpisode(id) {
+  const e = S.episodes.find(x => x.id === id);
+  if (!e) { app.innerHTML = '<div class="panel empty">Episode not found. <a href="#/">Back to all episodes</a></div>'; return; }
+  const c = S.comics.find(x => x.id === e.comic_id);
+  const own = !!unlocked()[e.id], free = isFree(e), canRead = own || free;
+  const pend = tickets().find(t => t.episodeId === e.id && t.status === 'pending');
+  const sibs = S.episodes.filter(x => x.comic_id === e.comic_id).sort((a, b) => a.number - b.number);
+  const i = sibs.indexOf(e), prev = sibs[i - 1], next = sibs[i + 1];
+  const pv = Math.min(e.preview_count, e.preview_uploaded, e.page_count);
+  const cov = epCover(e);
+
+  let action;
+  if (!e.page_count) action = '<p class="muted">Pages coming soon.</p>';
+  else if (canRead) action = `<button class="btn primary big" onclick="readEpisode('${e.id}')">📖 Read Now</button>`;
+  else if (pend) action = `<button class="btn big" onclick="openWaiting('${pend.ticket}')">⏳ Waiting for approval…</button>
+                           <button class="btn sm" onclick="openCodeModal()">I have a code</button>`;
+  else action = `<button class="btn red big" onclick="openBuy('${e.id}')">🛒 Buy ${peso(e.price)}</button>
+                 <button class="btn sm" onclick="openCodeModal()">I have a code</button>`;
+
+  let preview = '';
+  if (pv && !canRead && e.page_count) {
+    preview = `<h2>Free Preview</h2><div class="previews">${
+      Array.from({ length: pv }, (_, k) => `<img loading="lazy" draggable="false" oncontextmenu="return false"
+        src="${pubUrl(`ep/${e.id}/v${e.version}/preview/${k + 1}.jpg`)}" alt="Preview page ${k + 1}">`).join('')
+    }</div>`;
+  }
+  if (!canRead && e.page_count) {
+    preview += `<div class="lockbox panel"><h3>🔒 ${Math.max(e.page_count - pv, 0)} more pages</h3>
+      <p>${pend ? 'Your payment is being checked. This episode will unlock automatically.' : 'Buy this episode to continue reading.'}</p>
+      ${pend ? '' : `<button class="btn red" onclick="openBuy('${e.id}')">Buy ${peso(e.price)}</button>`}</div>`;
+  }
+
+  app.innerHTML = `
+    <a href="#/" class="back">← All episodes</a>
+    <div class="ep panel">
+      <div class="ep-cov">${cov ? `<img src="${cov}" alt="">` : `<div class="nocov bang" style="aspect-ratio:3/4;border-radius:12px">EP ${e.number}</div>`}</div>
+      <div class="ep-info">
+        <div class="muted" style="font-weight:800">${esc(c ? c.title : '')}</div>
+        <h1>${esc(epName(e))}</h1>
+        <p>${esc(e.description).replace(/\n/g, '<br>')}</p>
+        <p class="muted small">${e.page_count} pages · ${free ? 'FREE' : peso(e.price)}${own ? ' · ✔ You own this' : ''}</p>
+        <div class="row">${action}</div>
+      </div>
+    </div>
+    ${preview}
+    <div class="row epnav">${prev ? `<a class="btn sm" href="#/ep/${prev.id}">‹ Episode ${prev.number}</a>` : ''}
+      <span style="flex:1"></span>${next ? `<a class="btn sm" href="#/ep/${next.id}">Episode ${next.number} ›</a>` : ''}</div>`;
+}
+
+// ---------- buying ----------
+function closeModal() { $('modalRoot').innerHTML = ''; stopWaitPoll(); }
+
+function openBuy(id) {
+  const e = S.episodes.find(x => x.id === id), s = S.settings;
+  if (!s.gcash_number) { toast('Payment is not set up yet. Please try again later.', 'err'); return; }
+  modal(`
+    <h2>Buy ${esc(epName(e))}</h2>
+    <div id="st1">
+      <p><b>Step 1.</b> Send <b class="amt">${peso(e.price)}</b> via GCash:</p>
+      ${s.gcash_qr_path ? `<img class="qr" src="${pubUrl(s.gcash_qr_path)}" alt="GCash QR code">` : ''}
+      <div class="paybox">
+        <div><small>GCash name</small><b>${esc(s.gcash_name)}</b></div>
+        <div class="row" style="justify-content:space-between"><div><small>GCash number</small><b>${esc(s.gcash_number)}</b></div>
+          <button class="btn sm" data-v="${esc(s.gcash_number)}" onclick="copyText(this.dataset.v)">Copy</button></div>
+        <div><small>Amount</small><b>${peso(e.price)}</b></div>
+      </div>
+      <p class="muted small">After paying, look for the <b>Ref No.</b> on your GCash receipt.</p>
+      <button class="btn primary" style="width:100%" onclick="$('st1').classList.add('hidden');$('st2').classList.remove('hidden')">I've paid →</button>
+    </div>
+    <div id="st2" class="hidden">
+      <p><b>Step 2.</b> Enter your payment details.</p>
+      <label for="bName">Your name</label><input id="bName" maxlength="80" autocomplete="name">
+      <label for="bContact">Facebook name or mobile no. (optional)</label><input id="bContact" maxlength="120">
+      <label for="bRef">GCash Reference No.</label><input id="bRef" inputmode="numeric" maxlength="40" placeholder="e.g. 1012 345 678901">
+      <div class="row" style="margin-top:14px">
+        <button class="btn" onclick="$('st2').classList.add('hidden');$('st1').classList.remove('hidden')">← Back</button>
+        <button class="btn red" style="flex:1" id="bSubmit" onclick="submitBuy('${e.id}')">Submit</button>
+      </div>
+    </div>`);
+}
+
+async function submitBuy(id) {
+  const name = val('bName'), contact = val('bContact'), ref = val('bRef');
+  if (!name) return toast('Please enter your name.', 'err');
+  if (ref.replace(/\s/g, '').length < 6) return toast('Please enter the GCash Reference No.', 'err');
+  const b = $('bSubmit'); b.disabled = true; b.textContent = 'Sending…';
+  const { data, error } = await sb.rpc('submit_request', { p_episode: id, p_name: name, p_contact: contact, p_ref: ref });
+  if (error) { b.disabled = false; b.textContent = 'Submit'; return toast(rpcErr(error), 'err'); }
+  const t = tickets(); t.push({ ticket: data, episodeId: id, at: Date.now(), status: 'pending' }); LS.set('kmx_tickets', t);
+  route(true);
+  openWaiting(data);
+  startBgPoll();
+}
+
+let waitTimer = null;
+function stopWaitPoll() { if (waitTimer) { clearInterval(waitTimer); waitTimer = null; } }
+function openWaiting(ticket) {
+  const t = tickets().find(x => x.ticket === ticket); if (!t) return;
+  const e = S.episodes.find(x => x.id === t.episodeId);
+  modal(`<h2>Request sent! ✉️</h2><div id="wBody">
+    <div class="spinner"></div>
+    <p style="text-align:center"><b>Waiting for the admin to confirm your payment…</b></p>
+    <p class="muted small" style="text-align:center">You can keep this open, or come back later on <b>this same phone / browser</b>.
+      ${esc(epName(e))} will unlock automatically once approved.</p>
+    <p class="small" style="text-align:center">Request ID: <b class="mono">${ticket.slice(0, 8).toUpperCase()}</b></p></div>`);
+  stopWaitPoll();
+  if (t.status !== 'pending') { showResult(ticket); return; }
+  const tick = async () => {
+    const r = await checkTicket(ticket);
+    if (r && r.status !== 'pending') { stopWaitPoll(); showResult(ticket); route(true); }
+  };
+  tick(); waitTimer = setInterval(tick, 8000);
+}
+
+function showResult(ticket) {
+  const t = tickets().find(x => x.ticket === ticket); const b = $('wBody'); if (!t || !b) return;
+  const e = S.episodes.find(x => x.id === t.episodeId);
+  if (t.status === 'approved') {
+    b.innerHTML = `<div class="big-ok">✅</div><p style="text-align:center"><b>Payment confirmed!</b></p>
+      <p style="text-align:center;margin-bottom:0">Your code:</p><div class="code">${esc(t.code)}</div>
+      <p class="muted small" style="text-align:center">Save this code. It works on up to ${S.settings.max_devices || 3} devices (use “Enter Code”).</p>
+      ${unlocked()[t.episodeId]
+        ? `<button class="btn primary" style="width:100%" onclick="closeModal();readEpisode('${t.episodeId}')">📖 Read ${esc(epName(e))} now</button>`
+        : `<p class="err" style="text-align:center">${esc(t.redeemError || 'Could not unlock yet. Try “Enter Code”.')}</p>`}`;
+  } else if (t.status === 'rejected') {
+    b.innerHTML = `<div class="big-ok">❌</div><p style="text-align:center"><b>Your request was not approved.</b></p>
+      ${t.note ? `<p style="text-align:center">Reason: ${esc(t.note)}</p>` : ''}
+      <p class="muted small" style="text-align:center">If you think this is a mistake, message the admin with a screenshot of your GCash receipt.</p>`;
+  } else {
+    b.innerHTML = '<p>Request not found. Please contact the admin.</p>';
+  }
+}
+
+async function checkTicket(ticket) {
+  const { data, error } = await sb.rpc('check_request', { p_ticket: ticket });
+  if (error) return null;
+  const row = data && data[0];
+  const all = tickets(); const t = all.find(x => x.ticket === ticket); if (!t) return null;
+  if (!row) t.status = 'missing';
+  else { t.status = row.status; t.code = row.code || t.code; t.note = row.note || ''; }
+  LS.set('kmx_tickets', all);
+  if (t.status === 'approved' && t.code && !unlocked()[t.episodeId]) {
+    try {
+      await redeem(t.code);
+      toast(`🎉 ${epName(S.episodes.find(x => x.id === t.episodeId))} unlocked!`, 'ok');
+    } catch (err) {
+      const a2 = tickets(); const t2 = a2.find(x => x.ticket === ticket); t2.redeemError = rpcErr(err); LS.set('kmx_tickets', a2);
+      return t2;
+    }
+  }
+  return t;
+}
+
+async function redeem(code) {
+  const { data, error } = await sb.rpc('redeem_code', { p_code: code, p_device: deviceId() });
+  if (error) throw error;
+  const row = data && data[0];
+  if (!row || !row.key_b64) throw new Error('This episode has no pages yet. Please try again later.');
+  const u = unlocked(); u[row.episode_id] = { code, key: row.key_b64 }; LS.set('kmx_unlocked', u);
+  return row.episode_id;
+}
+
+// background check for pending purchases
+let bgTimer = null;
+function startBgPoll() { if (!bgTimer) bgTimer = setInterval(bgPoll, 20000); }
+async function bgPoll() {
+  if (document.hidden) return;
+  const pend = tickets().filter(t => t.status === 'pending');
+  if (!pend.length) { clearInterval(bgTimer); bgTimer = null; updateDot(); return; }
+  if (waitTimer) return;
+  let changed = false;
+  for (const t of pend) { const r = await checkTicket(t.ticket); if (r && r.status !== 'pending') changed = true; }
+  if (changed && $('reader').classList.contains('hidden') && !$('modalRoot').innerHTML) route(true);
+  updateDot();
+}
+function updateDot() { $('pendDot').classList.toggle('hidden', !tickets().some(t => t.status === 'pending')); }
+
+function openPurchases() {
+  const list = tickets().slice().reverse(), u = unlocked();
+  const label = { pending: '<span class="badge y">Waiting</span>', approved: '<span class="badge g">Approved</span>', rejected: '<span class="badge r">Not approved</span>' };
+  let html = list.map(x => {
+    const e = S.episodes.find(y => y.id === x.episodeId);
+    return `<div class="pitem"><div><b>${esc(epName(e))}</b>
+      <div class="muted small">${new Date(x.at).toLocaleString()} · ID ${x.ticket.slice(0, 8).toUpperCase()}</div>
+      ${x.code ? `<div class="small">Code: <b class="mono">${esc(x.code)}</b></div>` : ''}
+      ${x.status === 'rejected' && x.note ? `<div class="small">Reason: ${esc(x.note)}</div>` : ''}</div>
+      <div class="col">${label[x.status] || '<span class="badge">?</span>'}
+      ${x.status === 'pending' ? `<button class="btn sm" onclick="openWaiting('${x.ticket}')">Check</button>` : ''}
+      ${u[x.episodeId] && e ? `<button class="btn sm primary" onclick="closeModal();readEpisode('${x.episodeId}')">Read</button>` : ''}</div></div>`;
+  }).join('');
+  html += Object.entries(u).filter(([id]) => !list.some(x => x.episodeId === id)).map(([id, v]) => {
+    const e = S.episodes.find(y => y.id === id);
+    return `<div class="pitem"><div><b>${esc(epName(e))}</b><div class="small">Code: <b class="mono">${esc(v.code)}</b></div></div>
+      <div class="col"><span class="badge g">Owned</span>${e ? `<button class="btn sm primary" onclick="closeModal();readEpisode('${id}')">Read</button>` : ''}</div></div>`;
+  }).join('');
+  modal(`<h2>My Purchases</h2>${html || '<p class="muted">No purchases yet on this device.</p>'}
+    <p class="muted small">Purchases are saved on this browser. On another phone, tap <b>Enter Code</b> and type your code.</p>`);
+}
+
+function openCodeModal() {
+  modal(`<h2>Enter Code</h2><p class="muted small">Type the code you received after your payment was approved.</p>
+    <input id="cIn" placeholder="ABCD-EFGH" maxlength="14" autocomplete="off"
+      style="text-transform:uppercase;font-size:24px;text-align:center;letter-spacing:3px" onkeydown="if(event.key==='Enter')useCode()">
+    <button class="btn primary" style="width:100%;margin-top:12px" id="cBtn" onclick="useCode()">Unlock</button>`);
+  setTimeout(() => $('cIn') && $('cIn').focus(), 60);
+}
+async function useCode() {
+  const c = val('cIn').toUpperCase(); if (!c) return;
+  const b = $('cBtn'); b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const id = await redeem(c);
+    closeModal(); toast('🎉 Unlocked!', 'ok');
+    if (S.episodes.some(x => x.id === id)) { location.hash = '#/ep/' + id; route(); }
+  } catch (e) { toast(rpcErr(e), 'err'); b.disabled = false; b.textContent = 'Unlock'; }
+}
+
+// ---------- reader ----------
+const R = { ep: null, urls: [], idx: 0, mode: LS.get('kmx_mode', 'page'), token: 0, loaded: 0 };
+const pageUrl = (e, i) => pubUrl(`ep/${e.id}/v${e.version}/${pad(i + 1)}.bin`);
+
+async function readEpisode(id, retried) {
+  const e = S.episodes.find(x => x.id === id); if (!e) return;
+  let keyB64;
+  if (isFree(e)) {
+    const { data, error } = await sb.rpc('free_key', { p_episode: id });
+    if (error || !data) return toast('This episode cannot be opened yet.', 'err');
+    keyB64 = data;
+  } else {
+    const u = unlocked()[id]; if (!u) return openBuy(id);
+    keyB64 = u.key;
+  }
+  let key;
+  try { key = await importKey(keyB64); } catch (err) { return toast('Could not open this episode.', 'err'); }
+
+  R.urls.forEach(u => u && URL.revokeObjectURL(u));
+  R.token++; const token = R.token;
+  R.ep = e; R.urls = new Array(e.page_count).fill(null); R.loaded = 0;
+  R.idx = Math.min(LS.get('kmx_pos', {})[id] || 0, e.page_count - 1);
+  $('rTitle').textContent = epName(e);
+  $('rRange').max = e.page_count;
+  $('reader').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  renderStage();
+
+  const queue = [...Array(e.page_count).keys()].sort((a, b) => {
+    const da = a - R.idx, db = b - R.idx;
+    return (da < 0 ? 1000 - da : da) - (db < 0 ? 1000 - db : db);
+  });
+  let decryptFails = 0;
+  const worker = async () => {
+    while (queue.length && token === R.token) {
+      const i = queue.shift();
+      try {
+        const res = await fetch(pageUrl(e, i));
+        if (!res.ok) throw new Error('net');
+        const plain = await decryptBytes(key, await res.arrayBuffer());
+        if (token !== R.token) return;
+        R.urls[i] = URL.createObjectURL(new Blob([plain], { type: 'image/jpeg' }));
+        R.loaded++; $('rLoad').style.width = (R.loaded / e.page_count * 100) + '%';
+        onPageReady(i);
+      } catch (err) {
+        if (token !== R.token) return;
+        if (err && err.name === 'OperationError') decryptFails++;
+        const slot = R.mode === 'page' ? (i === R.idx ? $('pg') : null) : $('sp' + i);
+        if (slot) slot.innerHTML = `<button class="rb" onclick="readEpisode('${e.id}')">⚠ Page ${i + 1} failed. Tap to retry</button>`;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (token === R.token) {
+    if (R.loaded === e.page_count) setTimeout(() => { $('rLoad').style.width = '0'; }, 600);
+    // key may be outdated on this device: get a fresh one once using the saved code
+    if (decryptFails && !retried && !isFree(e) && unlocked()[id]) {
+      try { await redeem(unlocked()[id].code); readEpisode(id, true); } catch (er) { toast(rpcErr(er), 'err'); }
+    }
+  }
+}
+
+function endCard() {
+  const e = R.ep;
+  const sibs = S.episodes.filter(x => x.comic_id === e.comic_id).sort((a, b) => a.number - b.number);
+  const next = sibs[sibs.indexOf(e) + 1];
+  let btn = '';
+  if (next) {
+    const can = isFree(next) || unlocked()[next.id];
+    btn = can ? `<button class="btn primary" onclick="readEpisode('${next.id}')">Read Episode ${next.number} →</button>`
+              : `<button class="btn red" onclick="closeReader();location.hash='#/ep/${next.id}'">Get Episode ${next.number} →</button>`;
+  }
+  return `<div class="endcard panel"><h2>End of Episode ${e.number}</h2><p>Thank you for reading! 💛</p>
+    <div class="row" style="justify-content:center">${btn}<button class="btn" onclick="closeReader()">Close</button></div></div>`;
+}
+
+function renderStage() {
+  const st = $('rStage');
+  st.className = 'rstage ' + R.mode;
+  $('modeBtn').textContent = R.mode === 'page' ? '⇅ Scroll' : '▭ Page';
+  if (R.mode === 'page') {
+    st.innerHTML = `<div class="tapL" onclick="go(-1)"></div><div class="pg" id="pg"></div><div class="tapR" onclick="go(1)"></div>`;
+    showPage();
+  } else {
+    st.innerHTML = R.urls.map((u, i) => `<div class="spg" id="sp${i}">${u ? `<img src="${u}" alt="Page ${i + 1}" draggable="false">` : '<div class="spinner"></div>'}</div>`).join('') + endCard();
+    requestAnimationFrame(() => { const el = $('sp' + R.idx); if (el) st.scrollTop = el.offsetTop; });
+  }
+  updateCount();
+}
+function showPage() {
+  const pg = $('pg'); if (!pg) return;
+  if (R.idx >= R.ep.page_count) { pg.innerHTML = endCard(); updateCount(); return; }
+  const u = R.urls[R.idx];
+  pg.innerHTML = u ? `<img src="${u}" alt="Page ${R.idx + 1}" draggable="false">` : '<div class="spinner"></div>';
+  savePos(); updateCount();
+}
+function onPageReady(i) {
+  if (R.mode === 'page') { if (i === R.idx) showPage(); }
+  else { const el = $('sp' + i); if (el) el.innerHTML = `<img src="${R.urls[i]}" alt="Page ${i + 1}" draggable="false">`; }
+}
+function go(d) {
+  if (!R.ep) return;
+  const n = R.idx + d;
+  if (R.mode === 'scroll') {
+    const el = $('sp' + Math.max(0, Math.min(n, R.ep.page_count - 1)));
+    if (el) $('rStage').scrollTop = el.offsetTop;
+    return;
+  }
+  if (n < 0 || n > R.ep.page_count) return;
+  R.idx = n; showPage();
+}
+function jump(i) {
+  R.idx = Math.max(0, Math.min(+i, R.ep.page_count - 1));
+  if (R.mode === 'page') showPage(); else { const el = $('sp' + R.idx); if (el) $('rStage').scrollTop = el.offsetTop; }
+}
+function updateCount() {
+  if (!R.ep) return;
+  const n = R.ep.page_count, cur = Math.min(R.idx + 1, n);
+  $('rCount').textContent = `${cur} / ${n}`;
+  $('rRange').value = cur;
+}
+function savePos() {
+  const p = LS.get('kmx_pos', {}); p[R.ep.id] = Math.min(R.idx, R.ep.page_count - 1); LS.set('kmx_pos', p);
+}
+function toggleMode() { R.mode = R.mode === 'page' ? 'scroll' : 'page'; LS.set('kmx_mode', R.mode); renderStage(); }
+function toggleFull() {
+  const el = $('reader');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+function closeReader() {
+  R.token++;
+  R.urls.forEach(u => u && URL.revokeObjectURL(u)); R.urls = [];
+  $('reader').classList.add('hidden'); $('rStage').innerHTML = '';
+  document.body.style.overflow = '';
+  if (document.fullscreenElement) document.exitFullscreen();
+  route(true);
+}
+
+// scroll mode: track the current page
+$('rStage').addEventListener('scroll', () => {
+  if (R.mode !== 'scroll' || !R.ep) return;
+  const st = $('rStage'), mid = st.scrollTop + st.clientHeight / 3;
+  let cur = 0;
+  for (let i = 0; i < R.ep.page_count; i++) { const el = $('sp' + i); if (el && el.offsetTop <= mid) cur = i; else break; }
+  if (cur !== R.idx) { R.idx = cur; savePos(); updateCount(); }
+}, { passive: true });
+
+// swipe + keyboard
+let tx = null;
+$('rStage').addEventListener('touchstart', ev => { tx = ev.touches[0].clientX; }, { passive: true });
+$('rStage').addEventListener('touchend', ev => {
+  if (tx === null || R.mode !== 'page') return;
+  const dx = ev.changedTouches[0].clientX - tx; tx = null;
+  if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+});
+document.addEventListener('keydown', ev => {
+  if ($('reader').classList.contains('hidden')) { if (ev.key === 'Escape') closeModal(); return; }
+  if (ev.key === 'ArrowRight') go(1);
+  else if (ev.key === 'ArrowLeft') go(-1);
+  else if (ev.key === 'Escape' && !document.fullscreenElement) closeReader();
+});
+
+// ---------- start ----------
+(async function start() {
+  if (NOT_CONFIGURED) return showNotConfigured();
+  if (!window.crypto || !crypto.subtle) {
+    app.innerHTML = '<div class="panel empty">Please open this site using <b>https://</b> (or localhost).</div>';
+    return;
+  }
+  try { await load(); }
+  catch (e) { app.innerHTML = `<div class="panel empty"><h2>Oops!</h2><p>Cannot load the komiks right now.</p><p class="muted small">${esc(rpcErr(e))}</p><button class="btn" onclick="location.reload()">Try again</button></div>`; return; }
+  route();
+  if (tickets().some(t => t.status === 'pending')) { bgPoll(); startBgPoll(); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && bgTimer) bgPoll(); });
+})();
+</script>
+</body>
+</html>

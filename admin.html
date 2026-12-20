@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Komiks Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;padding-top:0}
+  .tab{border:3px solid var(--ink);border-bottom:none;background:#fff;font:900 15px 'Nunito',sans-serif;padding:8px 14px;border-radius:12px 12px 0 0;cursor:pointer;margin-bottom:-4px}
+  .tab.on{background:var(--paper)}
+  .tab .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px}
+  .req{display:flex;justify-content:space-between;gap:14px;margin:12px 0;flex-wrap:wrap}
+  .req.pending{border-color:var(--ink);background:#fffbe9}
+  .req.rejected{opacity:.7}
+  .req-main{flex:1;min-width:240px;display:flex;flex-direction:column;gap:3px}
+  .req-act{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:center;min-width:160px}
+  table{width:100%;border-collapse:collapse;background:#fff}
+  th,td{border-bottom:2px solid #eee;padding:8px;text-align:left;font-size:14px;vertical-align:middle}
+  th{background:var(--ink);color:#fff}
+  .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:10px}
+  .thumb{border:2px solid var(--ink);border-radius:8px;background:#fff;padding:4px;text-align:center;font-size:12px}
+  .thumb img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:4px;display:block}
+  .thumb .row{justify-content:center;gap:4px;margin-top:4px}
+  .thumb button{border:2px solid var(--ink);background:#fff;border-radius:6px;cursor:pointer;font-weight:900;padding:1px 7px}
+  .bar{height:16px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff;margin:8px 0}
+  .bar div{height:100%;background:var(--green);width:0;transition:width .2s}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  .stat{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin:12px 0}
+  .stat .panel b{font-size:28px;display:block}
+  .cimg{width:70px;height:70px;object-fit:cover;border:2px solid var(--ink);border-radius:10px}
+  .section{margin:18px 0}
+  .preview-img{max-width:160px;border:2px solid var(--ink);border-radius:8px;display:block;margin:6px 0}
+  @media (max-width:640px){.grid2{grid-template-columns:1fr}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+
+<div id="login" class="wrap hidden">
+  <div class="panel" style="max-width:380px;margin:60px auto">
+    <h1>Komiks Admin</h1>
+    <label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username">
+    <label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+    <button class="btn primary" style="width:100%;margin-top:14px" id="lBtn" onclick="login()">Log in</button>
+    <p id="lErr" class="err"></p>
+  </div>
+</div>
+
+<div id="main" class="hidden">
+  <header class="top">
+    <div class="wrap row" style="justify-content:space-between">
+      <span class="brand"><span class="bang">Komiks Admin</span><small id="who"></small></span>
+      <div class="row"><a class="btn sm" href="index.html" target="_blank">View site ↗</a><button class="btn sm" onclick="logout()">Log out</button></div>
+    </div>
+    <nav class="wrap tabs" id="tabs"></nav>
+  </header>
+  <main class="wrap" id="view"></main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+// =====================================================================
+//  KOMIKS SHOP - admin
+// =====================================================================
+const A = { comics: [], episodes: [], settings: {}, reqs: [], reqFilter: 'pending', tab: 'requests', files: [], pending: 0 };
+const TABS = [['requests', '🧾 Requests'], ['episodes', '📚 Episodes'], ['comics', '🎨 Comics'], ['sales', '💰 Sales'], ['settings', '⚙ Settings']];
+const view = $('view');
+const siteUrl = () => location.href.replace(/admin\.html.*$/, '').replace(/#.*$/, '');
+function closeModal() { $('modalRoot').innerHTML = ''; }
+
+// ---------- auth ----------
+async function login() {
+  const email = val('lEmail'), password = $('lPass').value;
+  if (!email || !password) return;
+  $('lBtn').disabled = true; $('lErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  $('lBtn').disabled = false;
+  if (error) { $('lErr').textContent = rpcErr(error); return; }
+  $('lPass').value = '';
+  enter();
+}
+async function logout() { await sb.auth.signOut(); location.reload(); }
+async function enter() {
+  const { data, error } = await sb.rpc('is_admin');
+  if (error || !data) {
+    await sb.auth.signOut();
+    $('login').classList.remove('hidden'); $('main').classList.add('hidden');
+    $('lErr').textContent = 'This account is not an admin yet. Add its email to the admins table (see README).';
+    return;
+  }
+  const { data: { user } } = await sb.auth.getUser();
+  $('who').textContent = user ? user.email : '';
+  $('login').classList.add('hidden'); $('main').classList.remove('hidden');
+  await loadAll();
+  showTab('requests');
+  pollPending(); setInterval(pollPending, 20000);
+}
+
+async function loadAll() {
+  const [c, e, s] = await Promise.all([
+    sb.from('comics').select('*').order('sort').order('created_at'),
+    sb.from('episodes').select('*').order('number'),
+    sb.from('settings').select('*').eq('id', 1).maybeSingle()
+  ]);
+  if (c.error || e.error || s.error) toast(rpcErr(c.error || e.error || s.error), 'err');
+  A.comics = c.data || []; A.episodes = e.data || []; A.settings = s.data || {};
+}
+
+function drawTabs() {
+  $('tabs').innerHTML = TABS.map(([k, l]) => `<button class="tab ${A.tab === k ? 'on' : ''}" onclick="showTab('${k}')">${l}${k === 'requests' && A.pending ? `<span class="n">${A.pending}</span>` : ''}</button>`).join('');
+}
+function showTab(t) {
+  A.tab = t; drawTabs();
+  ({ requests: renderRequests, episodes: renderEpisodes, comics: renderComics, sales: renderSales, settings: renderSettings })[t]();
+}
+
+// ---------- pending counter + sound ----------
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, .18].forEach(d => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(.2, ctx.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + d + .15);
+      o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + .16); });
+  } catch (e) {}
+}
+async function pollPending() {
+  const { count, error } = await sb.from('requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  if (error) return;
+  const before = A.pending; A.pending = count || 0;
+  document.title = (A.pending ? `(${A.pending}) ` : '') + 'Komiks Admin';
+  drawTabs();
+  if (A.pending > before) {
+    beep(); toast(`🔔 New payment request!`, 'ok');
+    if (A.tab === 'requests' && A.reqFilter === 'pending' && !$('modalRoot').innerHTML) renderRequests();
+  }
+}
+
+// ---------- helpers ----------
+function epById(id) { return A.episodes.find(x => x.id === id); }
+function comicById(id) { return A.comics.find(x => x.id === id); }
+function epLabel(id) {
+  const e = epById(id); if (!e) return '(deleted episode)';
+  const c = comicById(e.comic_id);
+  return `${c ? c.title + ' – ' : ''}Ep ${e.number}${e.title ? ': ' + e.title : ''}`;
+}
+function randHex(n) { return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join(''); }
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+async function toImage(file, maxW, type = 'image/jpeg', q = .85) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImg(url);
+    const scale = Math.min(1, maxW / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    const ctx = c.getContext('2d');
+    if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, type, q));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function up(path, blob) {
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: true, cacheControl: '31536000' });
+  if (error) throw error;
+}
+async function listTree(prefix) {
+  const out = [];
+  const { data, error } = await sb.storage.from(BUCKET).list(prefix, { limit: 1000 });
+  if (error || !data) return out;
+  for (const it of data) {
+    const p = prefix + '/' + it.name;
+    if (it.id) out.push(p); else out.push(...await listTree(p));
+  }
+  return out;
+}
+async function removeTree(prefix) {
+  try {
+    const paths = await listTree(prefix);
+    for (let i = 0; i < paths.length; i += 100) await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+  } catch (e) { console.warn(e); }
+}
+async function removeFile(path) { if (path) { try { await sb.storage.from(BUCKET).remove([path]); } catch (e) {} } }
+
+// =====================================================================
+//  REQUESTS
+// =====================================================================
+async function renderRequests() {
+  view.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-top:14px"><h2>Buyer Requests</h2>
+      <div class="row">${['pending', 'approved', 'rejected', 'all'].map(f => `<button class="btn sm ${A.reqFilter === f ? 'primary' : ''}" onclick="A.reqFilter='${f}';renderRequests()">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}
+      <button class="btn sm" onclick="renderRequests()" title="Refresh">↻</button></div></div>
+    <p class="muted small">Check your GCash app. If the <b>amount</b> and <b>Ref No.</b> match a received payment, tap Approve. The buyer's page unlocks automatically.</p>
+    <input id="rq" placeholder="Search name, ref no., code…" oninput="drawReqs()">
+    <div id="reqList"><div class="spinner"></div></div>`;
+  let q = sb.from('requests').select('*').order('created_at', { ascending: A.reqFilter === 'pending' }).limit(500);
+  if (A.reqFilter !== 'all') q = q.eq('status', A.reqFilter);
+  const { data, error } = await q;
+  if (error) { $('reqList').innerHTML = `<p class="err">${esc(rpcErr(error))}</p>`; return; }
+  A.reqs = data || []; drawReqs();
+}
+function drawReqs() {
+  const s = val('rq').toLowerCase();
+  const list = A.reqs.filter(r => !s || [r.buyer_name, r.contact, r.gcash_ref, r.code, r.ticket].join(' ').toLowerCase().includes(s));
+  $('reqList').innerHTML = list.length ? list.map(reqCard).join('') : '<p class="muted" style="text-align:center;margin:40px">No requests here.</p>';
+}
+function reqCard(r) {
+  const e = epById(r.episode_id);
+  const badge = { pending: '<span class="badge y">Pending</span>', approved: '<span class="badge g">Approved</span>', rejected: '<span class="badge r">Rejected</span>' }[r.status];
+  const mismatch = e && Number(r.amount) !== Number(e.price) ? ` <span class="badge r">price now ${peso(e.price)}</span>` : '';
+  return `<div class="panel req ${r.status}">
+    <div class="req-main">
+      <div class="row"><b style="font-size:18px">${esc(r.buyer_name)}</b>${badge}</div>
+      <div>${esc(epLabel(r.episode_id))}</div>
+      <div>Amount: <b>${peso(r.amount)}</b>${mismatch}</div>
+      <div class="row">Ref No.: <b class="mono">${esc(r.gcash_ref)}</b> <button class="btn sm" data-v="${esc(r.gcash_ref)}" onclick="copyText(this.dataset.v)">Copy</button></div>
+      ${r.contact ? `<div>Contact: ${esc(r.contact)}</div>` : ''}
+      <div class="small muted">${new Date(r.created_at).toLocaleString()} · ID ${r.ticket.slice(0, 8).toUpperCase()}</div>
+      ${r.code ? `<div>Code: <b class="mono">${esc(r.code)}</b></div>` : ''}
+      ${r.note ? `<div class="small">Note: ${esc(r.note)}</div>` : ''}
+    </div>
+    <div class="req-act">
+      ${r.status === 'pending' ? `<button class="btn green" onclick="approve('${r.id}')">✔ Approve</button><button class="btn sm red" onclick="reject('${r.id}')">✖ Reject</button>` : ''}
+      ${r.status === 'approved' ? `<button class="btn sm primary" onclick="copyMsg('${r.id}')">📋 Copy message</button>
+        <button class="btn sm" onclick="resetDevices('${r.id}')">Reset devices</button>
+        <button class="btn sm red" onclick="revoke('${r.id}')">Revoke</button>` : ''}
+      ${r.status === 'rejected' ? `<button class="btn sm" onclick="approve('${r.id}')">Approve anyway</button>` : ''}
+    </div></div>`;
+}
+async function approve(id) {
+  const { data, error } = await sb.rpc('approve_request', { p_id: id });
+  if (error) return toast(rpcErr(error), 'err');
+  const r = A.reqs.find(x => x.id === id);
+  if (r) { r.status = 'approved'; r.code = data; r.note = ''; }
+  toast(`Approved! Code ${data}`, 'ok');
+  if (A.reqFilter === 'pending') A.reqs = A.reqs.filter(x => x.id !== id);
+  drawReqs(); pollPending();
+}
+async function reject(id) {
+  const note = prompt('Reason (the buyer will see this):', 'Payment not found. Please check your Ref No.');
+  if (note === null) return;
+  const { error } = await sb.from('requests').update({ status: 'rejected', note, decided_at: new Date().toISOString() }).eq('id', id);
+  if (error) return toast(rpcErr(error), 'err');
+  toast('Rejected.'); A.reqs = A.reqs.filter(x => x.id !== id || A.reqFilter === 'all');
+  const r = A.reqs.find(x => x.id === id); if (r) { r.status = 'rejected'; r.note = note; }
+  drawReqs(); pollPending();
+}
+async function revoke(id) {
+  const r = A.reqs.find(x => x.id === id);
+  if (!confirm(`Revoke code ${r.code}? It will stop working for new devices. (Devices that already opened it may still have it saved.)`)) return;
+  const { error } = await sb.from('requests').update({ status: 'rejected', note: 'Code revoked', decided_at: new Date().toISOString() }).eq('id', id);
+  if (error) return toast(rpcErr(error), 'err');
+  await sb.from('redemptions').delete().eq('code', r.code);
+  toast('Code revoked.'); renderRequests();
+}
+async function resetDevices(id) {
+  const r = A.reqs.find(x => x.id === id);
+  const { count } = await sb.from('redemptions').select('code', { count: 'exact', head: true }).eq('code', r.code);
+  if (!confirm(`Code ${r.code} is used on ${count || 0} device(s). Reset so the buyer can use it on new devices?`)) return;
+  const { error } = await sb.from('redemptions').delete().eq('code', r.code);
+  if (error) return toast(rpcErr(error), 'err');
+  toast('Devices reset.', 'ok');
+}
+function buyerMessage(r) {
+  return `Hi ${r.buyer_name}! ✅ Your payment for ${epLabel(r.episode_id)} is confirmed. Salamat!\n\nYour code: ${r.code}\n\nOpen ${siteUrl()} — it should already be unlocked on the phone you used. On another phone, tap "Enter Code" and type your code.`;
+}
+function copyMsg(id) { copyText(buyerMessage(A.reqs.find(x => x.id === id))); }
+
+// =====================================================================
+//  EPISODES
+// =====================================================================
+function renderEpisodes() {
+  if (!A.comics.length) {
+    view.innerHTML = `<div class="panel" style="margin-top:20px;text-align:center"><h2>Create a comic first</h2>
+      <p>Episodes belong to a comic title (series).</p><button class="btn primary" onclick="showTab('comics')">Go to Comics</button></div>`;
+    return;
+  }
+  const rows = A.comics.map(c => {
+    const eps = A.episodes.filter(e => e.comic_id === c.id).sort((a, b) => a.number - b.number);
+    return `<h3 style="margin-top:22px">${esc(c.title)}</h3>
+      ${eps.length ? `<table><tr><th>Ep</th><th>Title</th><th>Price</th><th class="hide-sm">Pages</th><th>Status</th><th></th></tr>
+        ${eps.map(e => `<tr><td><b>${e.number}</b></td><td>${esc(e.title)}</td><td>${Number(e.price) > 0 ? peso(e.price) : '<span class="badge g">FREE</span>'}</td>
+          <td class="hide-sm">${e.page_count || '<span class="badge r">none</span>'}</td>
+          <td>${e.published ? '<span class="badge g">Published</span>' : '<span class="badge">Draft</span>'}</td>
+          <td><button class="btn sm" onclick="editEpisode('${e.id}')">Edit</button></td></tr>`).join('')}</table>`
+      : '<p class="muted">No episodes yet.</p>'}`;
+  }).join('');
+  view.innerHTML = `<div class="row" style="justify-content:space-between;margin-top:14px"><h2>Episodes</h2>
+    <button class="btn primary" onclick="editEpisode(null)">＋ New Episode</button></div>${rows}`;
+}
+
+function editEpisode(id) {
+  A.files = [];
+  const e = id ? epById(id) : null;
+  const lastNum = Math.max(0, ...A.episodes.map(x => x.number));
+  const d = e || { comic_id: A.comics[0].id, number: lastNum + 1, title: '', description: '', price: 20, preview_count: 2, published: false };
+  view.innerHTML = `
+    <a href="javascript:showTab('episodes')" class="back" style="display:inline-block;margin:14px 0;font-weight:800">← Back to episodes</a>
+    <div class="panel">
+      <h2>${e ? 'Edit' : 'New'} Episode</h2>
+      <div class="grid2">
+        <div><label>Comic</label><select id="eComic">${A.comics.map(c => `<option value="${c.id}" ${c.id === d.comic_id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></div>
+        <div><label>Episode no.</label><input id="eNum" type="number" min="0" value="${d.number}"></div>
+        <div><label>Title</label><input id="eTitle" value="${esc(d.title)}" maxlength="120"></div>
+        <div><label>Price (₱) — put 0 for FREE</label><input id="ePrice" type="number" min="0" step="1" value="${Number(d.price)}"></div>
+      </div>
+      <label>Description / teaser</label><textarea id="eDesc" maxlength="1500">${esc(d.description)}</textarea>
+      <div class="grid2">
+        <div><label>Free preview pages (shown before buying)</label><input id="ePv" type="number" min="0" max="20" value="${d.preview_count}"></div>
+        <div><label>&nbsp;</label><label class="row" style="font-size:15px"><input type="checkbox" id="ePub" ${d.published ? 'checked' : ''}> Published (visible on the site)</label></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" onclick="saveEpisode(${e ? `'${e.id}'` : 'null'})">💾 Save</button></div>
+    </div>
+    ${e ? `
+    <div class="panel section">
+      <h3>Cover (optional)</h3>
+      <p class="muted small">If you don't add a cover, the first preview page is used.</p>
+      ${e.cover_path ? `<img class="preview-img" src="${pubUrl(e.cover_path)}" alt="">` : ''}
+      <input type="file" accept="image/*" onchange="uploadCover('${e.id}', this.files[0])">
+    </div>
+    <div class="panel section">
+      <h3>Pages</h3>
+      <p>Currently uploaded: <b>${e.page_count}</b> page(s) · previews: <b>${e.preview_uploaded}</b></p>
+      <p class="muted small">Choose ALL page images of this episode (JPG/PNG). They are sorted by file name (e.g. page01, page02…). Use ◀ ▶ to change the order.
+      Pages are <b>encrypted</b> before uploading, so nobody can view them without a code.</p>
+      <input type="file" accept="image/*" multiple onchange="pickFiles(this.files)">
+      <div id="thumbs" class="thumbs"></div>
+      <div id="upBox" class="hidden"><div class="bar"><div id="upBar"></div></div><p id="upTxt" class="small"></p></div>
+      <button class="btn green" id="upBtn" style="margin-top:12px" onclick="uploadPages('${e.id}')" disabled>🔒 Encrypt & Upload pages</button>
+    </div>
+    <div class="panel section">
+      <h3>More</h3>
+      <div class="row">
+        <button class="btn" onclick="giveFree('${e.id}')">🎁 Give a free code</button>
+        <a class="btn" href="index.html#/ep/${e.id}" target="_blank">👁 View on site</a>
+        <button class="btn red" onclick="deleteEpisode('${e.id}')">🗑 Delete episode</button>
+      </div>
+    </div>` : '<p class="muted" style="margin:14px 0">Save first, then you can upload the pages.</p>'}`;
+  window.scrollTo(0, 0);
+}
+
+async function saveEpisode(id) {
+  const row = {
+    comic_id: $('eComic').value, number: parseInt(val('eNum')) || 0, title: val('eTitle'),
+    description: $('eDesc').value.trim(), price: Math.max(0, Number(val('ePrice')) || 0),
+    preview_count: Math.max(0, parseInt(val('ePv')) || 0), published: $('ePub').checked
+  };
+  if (id) {
+    const e = epById(id);
+    if (row.published && !e.page_count) { if (!confirm('This episode has no pages yet. Publish anyway?')) return; }
+    const { error } = await sb.from('episodes').update(row).eq('id', id);
+    if (error) return toast(rpcErr(error), 'err');
+    Object.assign(e, row);
+    if (e.page_count && row.preview_count > e.preview_uploaded) toast('Note: re-upload the pages to add more preview pages.');
+    toast('Saved!', 'ok'); editEpisode(id);
+  } else {
+    const { data, error } = await sb.from('episodes').insert(row).select().single();
+    if (error) return toast(rpcErr(error), 'err');
+    A.episodes.push(data); toast('Episode created! Now upload the pages.', 'ok'); editEpisode(data.id);
+  }
+}
+
+function pickFiles(list) {
+  A.files.forEach(f => f._u && URL.revokeObjectURL(f._u));
+  A.files = Array.from(list).filter(f => f.type.startsWith('image/'))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  A.files.forEach(f => f._u = URL.createObjectURL(f));
+  drawThumbs();
+}
+function drawThumbs() {
+  $('thumbs').innerHTML = A.files.map((f, i) => `<div class="thumb"><img src="${f._u}" alt=""><b>Page ${i + 1}</b>
+    <div class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</div>
+    <div class="row"><button onclick="moveFile(${i},-1)">◀</button><button onclick="A.files.splice(${i},1);drawThumbs()">✕</button><button onclick="moveFile(${i},1)">▶</button></div></div>`).join('');
+  $('upBtn').disabled = !A.files.length;
+  $('upBtn').textContent = A.files.length ? `🔒 Encrypt & Upload ${A.files.length} pages` : '🔒 Encrypt & Upload pages';
+}
+function moveFile(i, d) { const j = i + d; if (j < 0 || j >= A.files.length) return; [A.files[i], A.files[j]] = [A.files[j], A.files[i]]; drawThumbs(); }
+
+async function uploadPages(id) {
+  const e = epById(id), files = A.files.slice();
+  if (!files.length) return toast('Choose the page images first.', 'err');
+  if (e.page_count && !confirm(`Replace the current ${e.page_count} pages with these ${files.length} pages?`)) return;
+  $('upBtn').disabled = true; $('upBox').classList.remove('hidden');
+  const prog = (n, txt) => { $('upBar').style.width = (n * 100) + '%'; $('upTxt').textContent = txt; };
+  try {
+    prog(0, 'Preparing key…');
+    const { data: kr, error: kErr } = await sb.from('episode_keys').select('key_b64').eq('episode_id', id).maybeSingle();
+    if (kErr) throw kErr;
+    let keyB64 = kr && kr.key_b64;
+    if (!keyB64) {
+      keyB64 = await newKeyB64();
+      const { error } = await sb.from('episode_keys').insert({ episode_id: id, key_b64: keyB64 });
+      if (error) throw error;
+    }
+    const key = await importKey(keyB64);
+    const oldVer = e.version || 1, ver = oldVer + 1, base = `ep/${id}/v${ver}`;
+    const pv = Math.min(e.preview_count || 0, files.length);
+    for (let i = 0; i < files.length; i++) {
+      prog(i / files.length, `Encrypting & uploading page ${i + 1} of ${files.length}…`);
+      const full = await toImage(files[i], 1400, 'image/jpeg', .85);
+      const enc = await encryptBytes(key, new Uint8Array(await full.arrayBuffer()));
+      await up(`${base}/${pad(i + 1)}.bin`, new Blob([enc], { type: 'application/octet-stream' }));
+      if (i < pv) await up(`${base}/preview/${i + 1}.jpg`, await toImage(files[i], 900, 'image/jpeg', .78));
+    }
+    prog(1, 'Saving…');
+    const upd = { page_count: files.length, version: ver, preview_uploaded: pv };
+    const { error } = await sb.from('episodes').update(upd).eq('id', id);
+    if (error) throw error;
+    Object.assign(e, upd);
+    prog(1, 'Cleaning old files…');
+    await removeTree(`ep/${id}/v${oldVer}`);
+    toast(`✅ ${files.length} pages uploaded!`, 'ok');
+    A.files = []; editEpisode(id);
+  } catch (err) {
+    toast(rpcErr(err), 'err'); $('upTxt').textContent = 'Upload failed: ' + rpcErr(err) + ' — you can try again.';
+    $('upBtn').disabled = false;
+  }
+}
+
+async function uploadCover(id, file) {
+  if (!file) return;
+  const e = epById(id);
+  try {
+    toast('Uploading cover…');
+    const path = `ep/${id}/cover-${Date.now()}.jpg`;
+    await up(path, await toImage(file, 800, 'image/jpeg', .85));
+    const { error } = await sb.from('episodes').update({ cover_path: path }).eq('id', id);
+    if (error) throw error;
+    await removeFile(e.cover_path); e.cover_path = path;
+    toast('Cover saved!', 'ok'); editEpisode(id);
+  } catch (err) { toast(rpcErr(err), 'err'); }
+}
+
+async function giveFree(id) {
+  const name = prompt('Give a free code to (name):'); if (!name) return;
+  const { data: ins, error } = await sb.from('requests').insert({
+    ticket: randHex(16), episode_id: id, buyer_name: name.trim().slice(0, 80), gcash_ref: 'FREE-' + randHex(4).toUpperCase(), amount: 0, note: 'Free code'
+  }).select().single();
+  if (error) return toast(rpcErr(error), 'err');
+  const { data: code, error: e2 } = await sb.rpc('approve_request', { p_id: ins.id });
+  if (e2) return toast(rpcErr(e2), 'err');
+  ins.code = code; ins.status = 'approved';
+  const msg = `Hi ${ins.buyer_name}! 🎁 Here is your free code for ${epLabel(id)}:\n\n${code}\n\nOpen ${siteUrl()} and tap "Enter Code".`;
+  modal(`<h2>Free code created 🎁</h2><div class="code">${esc(code)}</div>
+    <textarea readonly style="min-height:120px">${esc(msg)}</textarea>
+    <button class="btn primary" style="width:100%;margin-top:10px" data-v="${esc(msg)}" onclick="copyText(this.dataset.v)">📋 Copy message</button>`);
+}
+
+async function deleteEpisode(id) {
+  const e = epById(id);
+  if (!confirm(`Delete Episode ${e.number} and all its pages? This cannot be undone. Sales records are kept.`)) return;
+  if (prompt('Type DELETE to confirm') !== 'DELETE') return;
+  await removeTree(`ep/${id}`);
+  const { error } = await sb.from('episodes').delete().eq('id', id);
+  if (error) return toast(rpcErr(error), 'err');
+  A.episodes = A.episodes.filter(x => x.id !== id);
+  toast('Episode deleted.'); showTab('episodes');
+}
+
+// =====================================================================
+//  COMICS
+// =====================================================================
+function renderComics() {
+  view.innerHTML = `<div class="row" style="justify-content:space-between;margin-top:14px"><h2>Comics (series)</h2>
+    <button class="btn primary" onclick="editComic(null)">＋ New Comic</button></div>
+    ${A.comics.length ? A.comics.map(c => `<div class="panel row section" style="justify-content:space-between">
+      <div class="row">${c.cover_path ? `<img class="cimg" src="${pubUrl(c.cover_path)}" alt="">` : ''}
+        <div><h3 style="margin:0">${esc(c.title)}</h3><div class="muted small">${A.episodes.filter(e => e.comic_id === c.id).length} episode(s)</div></div></div>
+      <div class="row"><button class="btn sm" onclick="editComic('${c.id}')">Edit</button><button class="btn sm red" onclick="deleteComic('${c.id}')">Delete</button></div>
+    </div>`).join('') : '<p class="muted">No comics yet. Click “New Comic” to start your first series.</p>'}`;
+}
+function editComic(id) {
+  const c = id ? comicById(id) : { title: '', description: '', sort: A.comics.length };
+  modal(`<h2>${id ? 'Edit' : 'New'} Comic</h2>
+    <label>Title</label><input id="cTitle" value="${esc(c.title)}" maxlength="120">
+    <label>Description</label><textarea id="cDesc" maxlength="1500">${esc(c.description)}</textarea>
+    <label>Order on site (lower shows first)</label><input id="cSort" type="number" value="${c.sort || 0}">
+    <label>Cover / logo image (optional)</label>${c.cover_path ? `<img class="preview-img" src="${pubUrl(c.cover_path)}" alt="">` : ''}
+    <input type="file" id="cCover" accept="image/*">
+    <button class="btn primary" style="width:100%;margin-top:14px" id="cSave" onclick="saveComic(${id ? `'${id}'` : 'null'})">💾 Save</button>`);
+}
+async function saveComic(id) {
+  const row = { title: val('cTitle'), description: $('cDesc').value.trim(), sort: parseInt(val('cSort')) || 0 };
+  if (!row.title) return toast('Please enter a title.', 'err');
+  $('cSave').disabled = true;
+  try {
+    let c;
+    if (id) { const { error } = await sb.from('comics').update(row).eq('id', id); if (error) throw error; c = comicById(id); Object.assign(c, row); }
+    else { const { data, error } = await sb.from('comics').insert(row).select().single(); if (error) throw error; c = data; A.comics.push(c); }
+    const f = $('cCover').files[0];
+    if (f) {
+      const path = `comic/${c.id}/cover-${Date.now()}.jpg`;
+      await up(path, await toImage(f, 600, 'image/jpeg', .85));
+      const { error } = await sb.from('comics').update({ cover_path: path }).eq('id', c.id); if (error) throw error;
+      await removeFile(c.cover_path); c.cover_path = path;
+    }
+    A.comics.sort((a, b) => a.sort - b.sort);
+    closeModal(); toast('Saved!', 'ok'); renderComics();
+  } catch (err) { toast(rpcErr(err), 'err'); $('cSave').disabled = false; }
+}
+async function deleteComic(id) {
+  if (A.episodes.some(e => e.comic_id === id)) return toast('Delete its episodes first.', 'err');
+  if (!confirm('Delete this comic?')) return;
+  const c = comicById(id);
+  const { error } = await sb.from('comics').delete().eq('id', id);
+  if (error) return toast(rpcErr(error), 'err');
+  await removeFile(c.cover_path);
+  A.comics = A.comics.filter(x => x.id !== id); renderComics();
+}
+
+// =====================================================================
+//  SALES
+// =====================================================================
+async function renderSales() {
+  view.innerHTML = '<h2 style="margin-top:14px">Sales</h2><div class="spinner"></div>';
+  const { data, error } = await sb.from('requests').select('episode_id,amount,decided_at,buyer_name,code').eq('status', 'approved').order('decided_at', { ascending: false }).limit(5000);
+  if (error) { view.innerHTML = `<p class="err">${esc(rpcErr(error))}</p>`; return; }
+  const paid = data.filter(r => Number(r.amount) > 0);
+  const total = paid.reduce((s, r) => s + Number(r.amount), 0);
+  const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const sum = arr => arr.reduce((s, r) => s + Number(r.amount), 0);
+  const month = paid.filter(r => new Date(r.decided_at) >= mStart), day = paid.filter(r => new Date(r.decided_at) >= today);
+  const per = {};
+  data.forEach(r => { const k = r.episode_id || 'x'; per[k] = per[k] || { n: 0, free: 0, amt: 0 }; if (Number(r.amount) > 0) { per[k].n++; per[k].amt += Number(r.amount); } else per[k].free++; });
+  view.innerHTML = `<h2 style="margin-top:14px">Sales</h2>
+    <div class="stat">
+      <div class="panel"><span class="muted">Total sales</span><b>${peso(total)}</b><span class="small">${paid.length} paid unlocks</span></div>
+      <div class="panel"><span class="muted">This month</span><b>${peso(sum(month))}</b><span class="small">${month.length} sales</span></div>
+      <div class="panel"><span class="muted">Today</span><b>${peso(sum(day))}</b><span class="small">${day.length} sales</span></div>
+    </div>
+    <h3>Per episode</h3>
+    <table><tr><th>Episode</th><th>Paid</th><th>Free codes</th><th>Amount</th></tr>
+      ${Object.entries(per).sort((a, b) => b[1].amt - a[1].amt).map(([k, v]) => `<tr><td>${esc(k === 'x' ? '(deleted episode)' : epLabel(k))}</td><td>${v.n}</td><td>${v.free}</td><td><b>${peso(v.amt)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No sales yet.</td></tr>'}
+    </table>
+    <h3 style="margin-top:22px">Latest</h3>
+    <table><tr><th>Date</th><th>Buyer</th><th>Episode</th><th>Amount</th></tr>
+      ${data.slice(0, 30).map(r => `<tr><td class="small">${r.decided_at ? new Date(r.decided_at).toLocaleString() : ''}</td><td>${esc(r.buyer_name)}</td><td>${esc(epLabel(r.episode_id))}</td><td>${Number(r.amount) > 0 ? peso(r.amount) : 'FREE'}</td></tr>`).join('')}
+    </table>
+    <p class="muted small" style="margin-top:14px">Tip: always compare with your GCash transaction history.</p>`;
+}
+
+// =====================================================================
+//  SETTINGS
+// =====================================================================
+function renderSettings() {
+  const s = A.settings;
+  view.innerHTML = `<h2 style="margin-top:14px">Settings</h2>
+    <div class="panel">
+      <h3>Site</h3>
+      <div class="grid2">
+        <div><label>Site title</label><input id="sTitle" value="${esc(s.site_title)}" maxlength="60"></div>
+        <div><label>Tagline</label><input id="sTag" value="${esc(s.tagline)}" maxlength="100"></div>
+      </div>
+      <label>Your site link (post this on Facebook)</label>
+      <div class="row"><input readonly value="${esc(siteUrl())}" style="flex:1"><button class="btn sm" data-v="${esc(siteUrl())}" onclick="copyText(this.dataset.v)">Copy</button></div>
+    </div>
+    <div class="panel section">
+      <h3>GCash payment</h3>
+      <div class="grid2">
+        <div><label>GCash account name (as shown in GCash)</label><input id="sGName" value="${esc(s.gcash_name)}" maxlength="80"></div>
+        <div><label>GCash number</label><input id="sGNum" value="${esc(s.gcash_number)}" maxlength="20" inputmode="tel"></div>
+      </div>
+      <label>GCash QR code (screenshot from GCash → Receive → QR)</label>
+      ${s.gcash_qr_path ? `<img class="preview-img" src="${pubUrl(s.gcash_qr_path)}" alt="QR">` : '<p class="muted small">No QR uploaded yet.</p>'}
+      <input type="file" id="sQr" accept="image/*">
+    </div>
+    <div class="panel section">
+      <h3>Code protection</h3>
+      <label>Max devices per code</label><input id="sMax" type="number" min="1" max="20" value="${s.max_devices || 3}" style="max-width:140px">
+      <p class="muted small">Stops one buyer from sharing the code with many people. Use “Reset devices” on a request if a buyer changes phones.</p>
+    </div>
+    <button class="btn primary big" style="margin:8px 0 30px" id="sSave" onclick="saveSettings()">💾 Save settings</button>`;
+}
+async function saveSettings() {
+  const row = { site_title: val('sTitle') || 'My Komiks', tagline: val('sTag'), gcash_name: val('sGName'), gcash_number: val('sGNum'),
+    max_devices: Math.max(1, parseInt(val('sMax')) || 3), updated_at: new Date().toISOString() };
+  $('sSave').disabled = true;
+  try {
+    const f = $('sQr').files[0];
+    if (f) {
+      const path = `settings/qr-${Date.now()}.png`;
+      await up(path, await toImage(f, 700, 'image/png'));
+      await removeFile(A.settings.gcash_qr_path);
+      row.gcash_qr_path = path;
+    }
+    const { error } = await sb.from('settings').update(row).eq('id', 1);
+    if (error) throw error;
+    Object.assign(A.settings, row); toast('Settings saved!', 'ok'); renderSettings();
+  } catch (err) { toast(rpcErr(err), 'err'); $('sSave').disabled = false; }
+}
+
+// ---------- start ----------
+(async function start() {
+  if (NOT_CONFIGURED) return showNotConfigured();
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) enter(); else $('login').classList.remove('hidden');
+})();
+</script>
+</body>
+</html>
