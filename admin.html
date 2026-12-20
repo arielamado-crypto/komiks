@@ -568,6 +568,7 @@ function renderSettings() {
         <div><label>GCash number</label><input id="sGNum" value="${esc(s.gcash_number)}" maxlength="20" inputmode="tel"></div>
       </div>
       <label>GCash QR code (screenshot from GCash → Receive → QR)</label>
+      <p class="muted small">Tip: <b>crop the screenshot</b> so the QR fills most of the picture (keep the white border). Big QR = easy to scan.</p>
       ${s.gcash_qr_path ? `<img class="preview-img" src="${pubUrl(s.gcash_qr_path)}" alt="QR">` : '<p class="muted small">No QR uploaded yet.</p>'}
       <input type="file" id="sQr" accept="image/*">
     </div>
@@ -586,7 +587,7 @@ async function saveSettings() {
     const f = $('sQr').files[0];
     if (f) {
       const path = `settings/qr-${Date.now()}.png`;
-      await up(path, await toImage(f, 700, 'image/png'));
+      await up(path, await toImage(f, 1200, 'image/png'));
       await removeFile(A.settings.gcash_qr_path);
       row.gcash_qr_path = path;
     }
